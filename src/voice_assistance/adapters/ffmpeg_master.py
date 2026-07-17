@@ -50,7 +50,14 @@ class FfmpegVoiceMaster:
         mode = preset.denoise
         use_rnn = (mode == "rnnoise") or (mode == "auto" and self._model is not None)
         if use_rnn and self._model is not None:
-            return f"arnndn=m={self._model.name}"  # cwd = carpeta del modelo
+            # cwd = carpeta del modelo. mix < 1.0: ver nota en VoicePreset.denoise_mix
+            # (a 1.0 el modelo puede confundir sibilantes con ruido y comérselas).
+            stage = f"arnndn=m={self._model.name}:mix={preset.denoise_mix}"
+            if preset.denoise_polish_db:
+                # pulido suave para el ruido de fondo constante que rnnoise no
+                # ataca bien -- ver nota en VoicePreset.denoise_polish_db.
+                stage += f",afftdn=nr={preset.denoise_polish_db}:nf=-25"
+            return stage
         if mode != "off":
             return f"afftdn=nr={preset.denoise_db}:nf=-25"
         return None
@@ -60,7 +67,9 @@ class FfmpegVoiceMaster:
         dn = self._denoise(preset)
         if dn is None:
             return "off"
-        return "rnnoise (ML)" if dn.startswith("arnndn") else "afftdn"
+        if dn.startswith("arnndn"):
+            return "rnnoise (ML) + afftdn (pulido)" if "afftdn" in dn else "rnnoise (ML)"
+        return "afftdn"
 
     def _pre_chain(self, preset: VoicePreset) -> list[str]:
         """Restauración + tonal (denoise, de-hum, HP/LP, EQ, de-ess estático)."""
@@ -87,10 +96,14 @@ class FfmpegVoiceMaster:
             f.append(f"aexciter=amount={preset.exciter}:freq=7500:blend=0")
         if preset.gate:
             f.append(f"agate=threshold={_db2lin(preset.gate_threshold):.5f}:ratio=2"
-                     ":attack=10:release=200")
+                     f":attack=10:release={preset.gate_release}")
+        # threshold y makeup son lineales para ffmpeg (0..1 y 1..64) salvo que
+        # se les ponga el sufijo "dB" explícito -- sin el "dB" en makeup, un
+        # makeup=3 (pensado como +3dB) se aplicaba como x3 lineal (+9.5dB) y
+        # saturaba el limitador (clipping real, confirmado con astats).
         f.append(
             f"acompressor=threshold={preset.comp_threshold}dB:ratio={preset.comp_ratio}"
-            f":attack={preset.comp_attack}:release={preset.comp_release}:makeup={preset.comp_makeup}"
+            f":attack={preset.comp_attack}:release={preset.comp_release}:makeup={preset.comp_makeup}dB"
         )
         f.append(f"alimiter=limit={_db2lin(preset.limit_db):.5f}")
         return f
