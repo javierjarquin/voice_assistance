@@ -47,6 +47,52 @@ O tras instalar (`pip install -e .`): `voice-assistance in.wav out.wav`.
 | `youtube`   | −14 LUFS | Más brillo/pegada, estándar YouTube/Shorts |
 | `limpieza`  | −16 LUFS | Tomas ruidosas: denoise fuerte + gate + de-hum |
 
+## Cómo grabar (para que la herramienta tenga que corregir lo mínimo)
+
+La masterización no hace magia: cuanto mejor entra el audio, mejor sale. De
+mayor a menor impacto:
+
+1. **Cerca del micrófono — 15-20 cm** (una mano abierta de distancia). Entra
+   más fuerte tu voz relativa al ruido del cuarto; menos "inflar" volumen
+   después, que es lo que hace más audible cualquier ruido de fondo.
+2. **Apuntá a picos de -12 a -6 dBFS** al grabar (mirá el medidor de nivel de
+   tu app). Ni tan flojo (ruido relativamente más fuerte) ni tan fuerte que
+   corte.
+3. **Apagá fuentes de ruido constante antes de grabar**: ventilador, aire
+   acondicionado, cargador cerca del micrófono, notificaciones del teléfono.
+   Este es justo el ruido más difícil de quitar después sin dañar la voz.
+4. **Cuarto con tela, no cuarto vacío**: ropa, cortinas, alfombra, sofá —
+   cualquier superficie blanda reduce el eco. Evitá baños/cocinas (paredes
+   duras y paralelas).
+5. **Mantené la misma distancia todo el take** (un soporte/atril ayuda). Si
+   te alejás a mitad de grabación, la voz queda más floja ahí y el ruido de
+   fondo se nota más por contraste.
+6. **WAV en vez de m4a/AAC si tu app lo permite** — no es grave si no, pero
+   da más margen para trabajar.
+7. **Hablá ligeramente al costado del micrófono**, no directo de frente —
+   reduce los "pops" de p/b/t sin necesitar filtro antipop.
+8. **Grabá 10 segundos de prueba primero**, procesalos y escuchá — así
+   detectás problemas de ambiente antes de grabar todo el take.
+
+## Si no suena bien: qué tocar
+
+Los defaults de `narracion`/`youtube` están afinados con audio real, pero
+"óptimo" depende de cuánto ruido tenga tu grabación y de tu ritmo de habla.
+Si algo no convence, estos son los parámetros que más importan (en
+`domain/preset.py`):
+
+| Síntoma | Parámetro | Qué hacer |
+|---|---|---|
+| Se come consonantes (s/f/ch suenan apagadas) | `denoise_mix` | Bajarlo (ej. 0.5) |
+| Queda ruido de fondo audible durante el habla | `denoise_polish_db` | Subirlo (ej. 6-8) — cuesta algo de sibilancia, es un trade-off |
+| Se escucha "bombeo"/respiración en el volumen | `comp_ratio` (+ `comp_makeup` igual) | Bajarlo (ej. 1.5) |
+| Ruido de fondo entre palabras/pausas | `gate_threshold` | Subirlo más cerca de 0 (ej. -38) si sigue sonando; bajarlo si corta voz floja |
+| Pausas cortas (respiraciones) no cierran bien | `gate_release` | Bajarlo más (ej. 30) |
+
+No hay combinación que sirva para todo — es un balance entre "limpio" y
+"natural". Los valores de este repo están validados con grabaciones caseras
+reales (ver commits para el detalle de las mediciones).
+
 ## Arquitectura (hexagonal)
 ```
 domain/preset.py     VoicePreset + presets (puro)
@@ -61,5 +107,6 @@ implementando `AudioEnhancerPort`.
 
 ## Tests
 ```bash
+pip install -e ".[dev]"
 python -m pytest -q
 ```
